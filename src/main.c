@@ -2,13 +2,15 @@
  * main.c - the compiler driver.
  *
  *   minic --tokens file.mc   print every token, one per line
- *   minic file.mc            check that the file lexes (the parser and
- *                            code generator come in later stages)
+ *   minic --ast file.mc      print the syntax tree
+ *   minic file.mc            check that the file parses (the code
+ *                            generator comes in a later stage)
  */
 #include <stdio.h>
 #include <string.h>
 
 #include "lexer.h"
+#include "parser.h"
 #include "util.h"
 
 /* Read a whole file into a '\0'-terminated string. Memory comes from
@@ -65,12 +67,10 @@ static void printTokens(const char *source) {
     }
 }
 
-/* Lex the whole file without printing, and count the tokens. */
-static int countTokens(const char *source) {
-    Lexer lx;
-    lexerInit(&lx, source);
+/* Count the top-level statements of a program. */
+static int countStatements(const Stmt *s) {
     int n = 0;
-    while (nextToken(&lx).type != TOK_EOF) {
+    for (; s != NULL; s = s->next) {
         n++;
     }
     return n;
@@ -79,12 +79,14 @@ static int countTokens(const char *source) {
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--tokens") == 0) {
         printTokens(readFile(argv[2]));
+    } else if (argc == 3 && strcmp(argv[1], "--ast") == 0) {
+        printProgram(parseProgram(readFile(argv[2])));
     } else if (argc == 2) {
-        int n = countTokens(readFile(argv[1]));
-        printf("minic: %s lexed OK (%d tokens). The parser comes next.\n",
-               argv[1], n);
+        int n = countStatements(parseProgram(readFile(argv[1])));
+        printf("minic: %s parsed OK (%d statement%s). "
+               "Code generation comes next.\n", argv[1], n, n == 1 ? "" : "s");
     } else {
-        fprintf(stderr, "usage: minic [--tokens] file.mc\n");
+        fprintf(stderr, "usage: minic [--tokens | --ast] file.mc\n");
         return 1;
     }
     freeAll();
