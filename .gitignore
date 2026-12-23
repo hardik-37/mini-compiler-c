@@ -1,0 +1,16 @@
+# Build output
+build/
+build/*.ll
+
+# Object files and binaries
+*.o
+*.obj
+*.exe
+*.pdb
+
+# Editor
+.vscode/
+
+# OS junk
+Thumbs.db
+.DS_Store
