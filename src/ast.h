@@ -37,7 +37,10 @@ struct Expr {
     int line; /* for error messages in later stages */
     union {
         int num;    /* EXPR_NUM: the value         */
-        char *name; /* EXPR_VAR: the variable name */
+        struct {
+            char *name;
+            int slot; /* set by the semantic checker; -1 until then */
+        } var;          /* EXPR_VAR */
         struct {
             TokenType op; /* TOK_PLUS, TOK_LT, TOK_EQ, ... */
             Expr *left;
@@ -68,6 +71,7 @@ struct Stmt {
     union {
         struct {
             char *name;
+            int slot;    /* set by the semantic checker; -1 until then */
             Expr *value;
         } var;           /* STMT_LET and STMT_ASSIGN */
         Expr *print;     /* STMT_PRINT: the value to print */
@@ -99,7 +103,8 @@ Stmt *newStmt(StmtKind kind, int line);
 
 /* Print a program (a list of statements) as an indented tree.
  * Expressions print in prefix form: 2 + 3 * 4 prints as (+ 2 (* 3 4)),
- * so the grouping the parser chose is visible. */
+ * so the grouping the parser chose is visible. Once the semantic checker
+ * has run, variables print with their slot: x#0, x#1. */
 void printProgram(const Stmt *first);
 
 #endif /* MINIC_AST_H */

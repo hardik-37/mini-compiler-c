@@ -2,8 +2,9 @@
  * main.c - the compiler driver.
  *
  *   minic --tokens file.mc   print every token, one per line
- *   minic --ast file.mc      print the syntax tree
- *   minic file.mc            check that the file parses (the code
+ *   minic --ast file.mc      print the syntax tree, after the semantic
+ *                            checks, with each variable's slot (x#0)
+ *   minic file.mc            parse and check the file (the code
  *                            generator comes in a later stage)
  */
 #include <stdio.h>
@@ -11,6 +12,7 @@
 
 #include "lexer.h"
 #include "parser.h"
+#include "sema.h"
 #include "util.h"
 
 /* Read a whole file into a '\0'-terminated string. Memory comes from
@@ -80,11 +82,16 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--tokens") == 0) {
         printTokens(readFile(argv[2]));
     } else if (argc == 3 && strcmp(argv[1], "--ast") == 0) {
-        printProgram(parseProgram(readFile(argv[2])));
+        Stmt *program = parseProgram(readFile(argv[2]));
+        checkProgram(program);
+        printProgram(program);
     } else if (argc == 2) {
-        int n = countStatements(parseProgram(readFile(argv[1])));
-        printf("minic: %s parsed OK (%d statement%s). "
-               "Code generation comes next.\n", argv[1], n, n == 1 ? "" : "s");
+        Stmt *program = parseProgram(readFile(argv[1]));
+        int slots = checkProgram(program);
+        int n = countStatements(program);
+        printf("minic: %s checked OK (%d statement%s, %d variable%s). "
+               "Code generation comes next.\n", argv[1],
+               n, n == 1 ? "" : "s", slots, slots == 1 ? "" : "s");
     } else {
         fprintf(stderr, "usage: minic [--tokens | --ast] file.mc\n");
         return 1;

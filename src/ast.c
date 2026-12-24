@@ -26,7 +26,8 @@ Expr *newNum(int value, int line) {
 
 Expr *newVar(char *name, int line) {
     Expr *e = newExpr(EXPR_VAR, line);
-    e->as.name = name;
+    e->as.var.name = name;
+    e->as.var.slot = -1; /* not known until the semantic checker runs */
     return e;
 }
 
@@ -48,10 +49,21 @@ Stmt *newStmt(StmtKind kind, int line) {
     Stmt *s = alloc(sizeof *s);
     s->kind = kind;
     s->line = line;
+    if (kind == STMT_LET || kind == STMT_ASSIGN) {
+        s->as.var.slot = -1; /* not known until the semantic checker runs */
+    }
     return s;
 }
 
 /* ---- Printing ----------------------------------------------------------- */
+
+/* A variable name, plus "#slot" once the checker has given it one. */
+static void printName(const char *name, int slot) {
+    printf("%s", name);
+    if (slot >= 0) {
+        printf("#%d", slot);
+    }
+}
 
 /* Prefix form: the operator first, then its operands, in brackets.
  * The brackets show exactly how the parser grouped things. */
@@ -61,7 +73,7 @@ static void printExpr(const Expr *e) {
         printf("%d", e->as.num);
         break;
     case EXPR_VAR:
-        printf("%s", e->as.name);
+        printName(e->as.var.name, e->as.var.slot);
         break;
     case EXPR_BINARY:
         printf("(%s ", tokenTypeName(e->as.binary.op));
@@ -98,12 +110,15 @@ static void printStmt(const Stmt *s, int depth) {
     indent(depth);
     switch (s->kind) {
     case STMT_LET:
-        printf("let %s = ", s->as.var.name);
+        printf("let ");
+        printName(s->as.var.name, s->as.var.slot);
+        printf(" = ");
         printExpr(s->as.var.value);
         printf("\n");
         break;
     case STMT_ASSIGN:
-        printf("%s = ", s->as.var.name);
+        printName(s->as.var.name, s->as.var.slot);
+        printf(" = ");
         printExpr(s->as.var.value);
         printf("\n");
         break;
