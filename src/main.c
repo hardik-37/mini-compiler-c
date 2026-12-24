@@ -1,15 +1,19 @@
 /*
  * main.c - the compiler driver.
  *
- *   minic --tokens file.mc   print every token, one per line
+ *   minic file.mc            compile to LLVM IR and print it
+ *   minic file.mc -o out.ll  compile to LLVM IR in out.ll
  *   minic --ast file.mc      print the syntax tree, after the semantic
  *                            checks, with each variable's slot (x#0)
- *   minic file.mc            parse and check the file (the code
- *                            generator comes in a later stage)
+ *   minic --tokens file.mc   print every token, one per line
+ *
+ * Then:  clang -Wno-override-module out.ll -o prog.exe
  */
 #include <stdio.h>
+#include <stdlib.h> /* exit */
 #include <string.h>
 
+#include "codegen.h"
 #include "lexer.h"
 #include "parser.h"
 #include "sema.h"
@@ -69,13 +73,34 @@ static void printTokens(const char *source) {
     }
 }
 
-/* Count the top-level statements of a program. */
-static int countStatements(const Stmt *s) {
-    int n = 0;
-    for (; s != NULL; s = s->next) {
-        n++;
+static void usage(void) {
+    fprintf(stderr,
+            "usage: minic file.mc [-o out.ll]   compile to LLVM IR\n"
+            "       minic --ast file.mc         print the checked syntax tree\n"
+            "       minic --tokens file.mc      print the tokens\n");
+    exit(1);
+}
+
+/* Compile: source -> tokens -> tree -> checks -> LLVM IR in `outPath`,
+ * or on the screen if outPath is NULL. */
+static void compile(const char *inPath, const char *outPath) {
+    Stmt *program = parseProgram(readFile(inPath));
+    int slots = checkProgram(program);
+
+    if (outPath == NULL) {
+        emitProgram(stdout, program, slots);
+        return;
     }
-    return n;
+    FILE *out = fopen(outPath, "wb");
+    if (out == NULL) {
+        fail(0, "cannot write '%s'", outPath);
+    }
+    emitProgram(out, program, slots);
+    /* fclose flushes the buffered output; a failure here (e.g. a full
+     * disk) would otherwise leave a cut-off .ll file without any error. */
+    if (fclose(out) != 0) {
+        fail(0, "cannot write '%s'", outPath);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -85,16 +110,12 @@ int main(int argc, char **argv) {
         Stmt *program = parseProgram(readFile(argv[2]));
         checkProgram(program);
         printProgram(program);
-    } else if (argc == 2) {
-        Stmt *program = parseProgram(readFile(argv[1]));
-        int slots = checkProgram(program);
-        int n = countStatements(program);
-        printf("minic: %s checked OK (%d statement%s, %d variable%s). "
-               "Code generation comes next.\n", argv[1],
-               n, n == 1 ? "" : "s", slots, slots == 1 ? "" : "s");
+    } else if (argc == 2 && argv[1][0] != '-') {
+        compile(argv[1], NULL);
+    } else if (argc == 4 && strcmp(argv[2], "-o") == 0 && argv[1][0] != '-') {
+        compile(argv[1], argv[3]);
     } else {
-        fprintf(stderr, "usage: minic [--tokens | --ast] file.mc\n");
-        return 1;
+        usage();
     }
     freeAll();
     return 0;
